@@ -39,7 +39,9 @@ Use `FirstMatchSpec` or `AsyncFirstMatchSpec` for ordered routing and policy sel
 
 Use `AnySpecification`, `AnyAsyncSpecification`, or the corresponding decision type only when type erasure is needed, such as storing heterogeneous concrete specifications together. Prefer concrete types when they keep the composition understandable.
 
-Use `@specs` for a declarative AND composition when its generated shape fits the rule. Use property wrappers such as `@Satisfies`, `@Decides`, `@Maybe`, or `@AsyncSatisfies` when they improve the owning model's API; do not use them to hide important evaluation, error, or fallback behavior.
+SpecificationCore 2.2.0 and later expose `@specs` and `@AutoContext` through `import SpecificationCore`. Use `@specs` for synchronous AND composition on a `Specification` struct with an explicit `typealias T`. Add `@AutoContext` when `T` is `EvaluationContext` and the rule should use `DefaultContextProvider.shared`.
+
+Use property wrappers such as `@Satisfies`, `@Decides`, `@Maybe`, or `@AsyncSatisfies` when they improve the owning model's API. Keep evaluation, error and fallback behavior visible to the caller.
 
 ## Add trace names
 

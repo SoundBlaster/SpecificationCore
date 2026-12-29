@@ -15,14 +15,12 @@ can opt out of default traits in its dependency declaration:
 ```swift
 .package(
     url: "https://github.com/SoundBlaster/SpecificationCore.git",
-    branch: "codex/default-performance-inlining",
+    from: "2.2.0",
     traits: []
 )
 ```
 
-This feature is not yet released. After release, replace the branch requirement
-with a version requirement for a release containing the trait. For the full
-configuration guide, see [Choosing Evaluation Performance](../Sources/SpecificationCore/Documentation.docc/EvaluationPerformance.md).
+For the full configuration guide, see [Choosing Evaluation Performance](../Sources/SpecificationCore/Documentation.docc/EvaluationPerformance.md).
 To opt out while using traces, select `traits: ["Tracing"]`.
 For a local root-package build use `swift test --disable-default-traits`.
 
