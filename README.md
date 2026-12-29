@@ -10,7 +10,7 @@ Platform-independent foundation for the Specification Pattern in Swift.
 
 **SpecificationCore** is a lightweight, platform-independent Swift package that provides the foundational components for building specification-based systems. It contains core protocols, type erasure wrappers, context providers, basic specifications, property wrappers, and macros necessary for implementing the Specification Pattern across all Swift platforms.
 
-This package is extracted from [SpecificationKit](https://github.com/SoundBlaster/SpecificationKit) to provide a minimal, dependency-free core that can be used independently or as a foundation for platform-specific extensions.
+Extracted from [SpecificationKit](https://github.com/SoundBlaster/SpecificationKit), SpecificationCore can be used independently or as a foundation for platform-specific extensions.
 
 ## Features
 
@@ -53,7 +53,7 @@ This package is extracted from [SpecificationKit](https://github.com/SoundBlaste
 
 ## Requirements
 
-- Swift 6.1+ for SpecificationCore 2.0.0; use 1.1.0 with Swift 5.10–6.0
+- Swift 6.1+ since SpecificationCore 2.0.0; use 1.1.0 with Swift 5.10–6.0
 - iOS 13.0+ / macOS 10.15+ / tvOS 13.0+ / watchOS 6.0+
 - Linux (Ubuntu 20.04+)
 
@@ -65,7 +65,7 @@ Add SpecificationCore to your `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/SoundBlaster/SpecificationCore.git", from: "2.2.0")
+    .package(url: "https://github.com/SoundBlaster/SpecificationCore.git", from: "2.3.0")
 ]
 ```
 
@@ -79,6 +79,8 @@ targets: [
     )
 ]
 ```
+
+With a Swift 6.4 or later compiler, SpecificationCore 2.3.0 accepts SwiftSyntax `601.0.0 ..< 605.0.0`. Clients already using SwiftSyntax 604 can share that version with Core's macros. Earlier supported compilers keep the 601.x range.
 
 ## Codex plugin
 
@@ -225,12 +227,12 @@ Used alone, `@AutoContext` supplies the provider for a hand-written `isSatisfied
 
 ### Optional tracing
 
-The `Tracing` SwiftPM trait records the path through synchronous and asynchronous rules. It is disabled by default. SpecificationCore 2.1.0 adds an explicit monotonic timeline for correlating evaluation spans with events from other components:
+The `Tracing` SwiftPM trait records the path through synchronous and asynchronous rules. It is disabled by default. SpecificationCore 2.1.0 adds an explicit monotonic timeline for correlating evaluation spans with events from other components. Enable the trait in your dependency declaration:
 
 ```swift
 .package(
     url: "https://github.com/SoundBlaster/SpecificationCore.git",
-    from: "2.1.0",
+    from: "2.3.0",
     traits: ["Tracing"]
 )
 ```
@@ -252,6 +254,8 @@ for event in recorder.events {
 ```
 
 The timeline's sequence orders Core spans and caller-owned lifecycle events. A plain `SpecificationTraceRecorder()` and the process-wide `defaultRecorder` do not create a timeline implicitly; callers may assign a recorder initialized with an explicit timeline to `defaultRecorder`. Supply the same explicit timeline to every producer participating in one operation.
+
+Starting in 2.3.0, `SpecificationTraceRuntime.evaluateWithReference` and `evaluateAsyncWithReference` return a Boolean and a reference to the evaluation that produced it. To link a later action to that evaluation, initialize the recorder with a shared invocation from [SpecificationTrace](https://github.com/SoundBlaster/SpecificationTrace) 0.1.0. The Boolean remains usable if the reference is lost. See the [shared invocation example](Sources/SpecificationCore/Documentation.docc/Tracing.md#keep-the-completion-of-the-rule-you-used) for package setup and usage.
 
 Use `.withoutTracing()` for synchronous specifications and decisions, or `.withoutTracingAsync()` for asynchronous ones, to exclude one evaluation and its nested calls. Use `SpecificationTraceRuntime.withoutRecording { ... }` to suppress an entire operation.
 

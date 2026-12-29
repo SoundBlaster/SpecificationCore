@@ -7,11 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-29
+
 ### Added
-- Tracing clients can pass an invocation to `SpecificationTraceRecorder` and retain the completed rule reference with `evaluateWithReference` or `evaluateAsyncWithReference`.
+- With `Tracing` enabled, pass a shared invocation to `SpecificationTraceRecorder` and use `evaluateWithReference` or `evaluateAsyncWithReference` to identify the exact rule evaluation that supplied a Boolean result. The result survives a lost reference (#27).
+- Updated the Codex skills to cover shared rule references and verification at the point of use.
 
 ### Changed
-- The `Tracing` trait uses the timeline and recorder storage from SpecificationTrace. The existing timeline and position names remain available through SpecificationCore.
+- The `Tracing` trait uses SpecificationTrace 0.1.0 for timelines and recorder storage. The existing timeline and position names remain available through SpecificationCore (#27).
+- Clients compiling with Swift 6.4 or later can share SwiftSyntax 604 with other macro dependencies. Earlier compilers retain the SwiftSyntax 601 range (#27).
 
 ## [2.2.0] - 2026-12-29
 

@@ -26,7 +26,7 @@ Keep the performance default by omitting the traits argument:
 ```swift
 .package(
     url: "https://github.com/SoundBlaster/SpecificationCore.git",
-    from: "2.2.0"
+    from: "2.3.0"
 )
 ```
 
@@ -35,7 +35,7 @@ Disable default traits to favor compilation turnaround:
 ```swift
 .package(
     url: "https://github.com/SoundBlaster/SpecificationCore.git",
-    from: "2.2.0",
+    from: "2.3.0",
     traits: []
 )
 ```

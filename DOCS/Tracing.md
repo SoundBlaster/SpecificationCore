@@ -7,7 +7,7 @@ Consumers enable the trait in their package dependency declaration:
 ```swift
 .package(
     url: "https://github.com/SoundBlaster/SpecificationCore.git",
-    from: "2.1.0",
+    from: "2.3.0",
     traits: ["Tracing"]
 )
 ```
@@ -50,7 +50,11 @@ let decisionCompleted = timeline.mark()
 
 Each Core event then includes `startPosition` and `completionPosition`. A position contains a unique sequence and monotonic elapsed nanoseconds from the timeline's creation. Sort all event positions by sequence; keep `id` and `parentID` local to their recorder. `SpecificationTraceRecorder()` and a `defaultRecorder` created without a timeline continue to record without positions. Callers can assign a recorder initialized with an explicit timeline to `defaultRecorder`. Do not reuse one timeline across unrelated operations.
 
-To retain the exact completion that supplied a Boolean result, use a recorder initialized with a shared invocation and call `evaluateWithReference` or `evaluateAsyncWithReference`. The result remains available if the shared session drops the reference. See [the shared invocation example](../Sources/SpecificationCore/Documentation.docc/Tracing.md#keep-the-completion-of-the-rule-you-used).
+## Link a result to its consumer
+
+Starting in SpecificationCore 2.3.0, use `SpecificationTraceRuntime.evaluateWithReference` or `try await SpecificationTraceRuntime.evaluateAsyncWithReference` for a Boolean rule. To share the reference, add the SpecificationTrace 0.1.0 product to the consuming target and initialize a fresh `SpecificationTraceRecorder(invocation:)` for each attempt. Pass the returned reference to the code that uses the result. Equal Booleans can come from different evaluations.
+
+If the reference is lost, keep the returned result. The async method propagates errors and cancellation. See the [shared invocation example](../Sources/SpecificationCore/Documentation.docc/Tracing.md#keep-the-completion-of-the-rule-you-used) for the package declaration and handoff.
 
 ## Trace custom specifications
 

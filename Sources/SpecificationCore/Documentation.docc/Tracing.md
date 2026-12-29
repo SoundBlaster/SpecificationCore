@@ -9,7 +9,7 @@ The trait is disabled by default and requires Swift tools 6.1 or later. Enable i
 ```swift
 .package(
     url: "https://github.com/SoundBlaster/SpecificationCore.git",
-    from: "2.1.0",
+    from: "2.3.0",
     traits: ["Tracing"]
 )
 ```
@@ -132,10 +132,26 @@ Swift cannot intercept every arbitrary `Specification` conformance automatically
 
 ## Keep the completion of the rule you used
 
-With `Tracing` enabled, the existing `SpecificationTraceTimeline` and
-`SpecificationTracePosition` names are aliases of the types in
-`SpecificationTrace`. To share references across packages, also add the
-`SpecificationTrace` product to the client target and import both modules.
+Starting in SpecificationCore 2.3.0, the `Tracing` trait makes
+`SpecificationTraceTimeline` and `SpecificationTracePosition` aliases of
+the types in SpecificationTrace 0.1.0. For local events and timeline positions,
+the Core dependency alone suffices. To share references across packages,
+declare the same version of SpecificationTrace directly in the client manifest:
+
+```swift
+dependencies: [
+    .package(
+        url: "https://github.com/SoundBlaster/SpecificationCore.git",
+        from: "2.3.0",
+        traits: ["Tracing"]
+    ),
+    .package(url: "https://github.com/SoundBlaster/SpecificationTrace.git", exact: "0.1.0")
+],
+targets: [
+    .target(name: "Checkout", dependencies: ["SpecificationCore", "SpecificationTrace"])
+]
+```
+
 Create an invocation for each attempt. Carry the evaluation's reference to
 the code that reads its result, even when later checks return the same value.
 
@@ -166,12 +182,29 @@ invocation return `.lost(.disabled)`. A full or closed session can also lose
 the reference. The result remains available in every case where the rule
 returns normally.
 
+For an asynchronous rule, reuse the `Resolution` stage above and call the following function with an open session:
+
+```swift
+func checkStock(_ quantity: Int, in session: TraceSession) async throws -> Bool {
+    let invocation = session.invocation()
+    let recorder = SpecificationTraceRecorder(invocation: invocation)
+    let rule = AnyAsyncSpecification<Int> { $0 > 0 }
+    let evaluation = try await SpecificationTraceRuntime.evaluateAsyncWithReference(
+        rule, quantity, recordingTo: recorder, site: 43
+    )
+    let allowed = evaluation.result
+    _ = evaluation.reference.flatMap { completion in
+        invocation.point(Resolution.self, category: allowed ? 1 : 2, after: completion.identity)
+    }
+    return allowed
+}
+```
+
 Use approved numeric site keys and `SpecificationRuleCategory` codes in
 the shared view. Site zero means unspecified. Rule names and error type
 names stay in the recorder's local `events` array. It retains all completed
 events for its lifetime, including when the shared session is disabled,
-at capacity or closed. Use a
-fresh recorder for each attempt and release it when done. To disable both
+at capacity or closed. Use a fresh recorder for each attempt and release it when done. To disable both
 views, use `withoutRecording` around the evaluation.
 
 ## Topics
