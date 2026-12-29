@@ -25,6 +25,10 @@ let package = Package(
         .trait(name: "Tracing", description: "Emit opt-in specification evaluation traces")
     ],
     dependencies: [
+        .package(
+            url: "https://github.com/SoundBlaster/SpecificationTrace.git",
+            revision: "f2bdbeeb4c16b84a9ec603efe63c3495cdf0570d"
+        ),
         // Depend on the latest Swift Syntax package for macro support.
         .package(url: "https://github.com/swiftlang/swift-syntax", from: "601.0.0"),
         // Add swift-macro-testing for a simplified macro testing experience.
@@ -50,7 +54,14 @@ let package = Package(
         // It depends on the macro target to use the macros.
         .target(
             name: "SpecificationCore",
-            dependencies: ["SpecificationCoreMacros"]
+            dependencies: [
+                "SpecificationCoreMacros",
+                .product(
+                    name: "SpecificationTrace",
+                    package: "SpecificationTrace",
+                    condition: .when(traits: ["Tracing"])
+                )
+            ]
         ),
 
         // This is your test target.
@@ -59,6 +70,11 @@ let package = Package(
             name: "SpecificationCoreTests",
             dependencies: [
                 "SpecificationCore",
+                .product(
+                    name: "SpecificationTrace",
+                    package: "SpecificationTrace",
+                    condition: .when(traits: ["Tracing"])
+                ),
                 // This product provides a convenient API for testing macro expansion.
                 .product(name: "MacroTesting", package: "swift-macro-testing"),
                 // Access macro types for MacroTesting

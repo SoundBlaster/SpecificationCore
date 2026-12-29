@@ -1,5 +1,6 @@
 #if Tracing
     import Foundation
+    import SpecificationTrace
 
     protocol SpecificationTraceExclusion {
         var excludesSpecificationTracing: Bool { get }
@@ -79,56 +80,68 @@
         }
     }
 
+    /// Identifies a completed, executed rule in a shared trace.
+    public enum SpecificationRuleStage: Sendable {}
+
+    /// A skipped branch is a point and cannot supply a rule result.
+    public enum SpecificationSkippedRuleStage: Sendable {}
+
+    /// The only outcome information sent to a shared invocation.
+    public enum SpecificationRuleCategory: UInt64, Sendable {
+        case satisfied = 1
+        case unsatisfied
+        case selected
+        case noMatch
+        case skipped
+        case failed
+        case cancelled
+
+        fileprivate init(_ outcome: SpecificationTraceOutcome) {
+            switch outcome {
+            case .satisfied: self = .satisfied
+            case .unsatisfied: self = .unsatisfied
+            case .selected: self = .selected
+            case .noMatch: self = .noMatch
+            case .skipped: self = .skipped
+            case .failed: self = .failed
+            case .cancelled: self = .cancelled
+            }
+        }
+    }
+
     /// Thread-safe storage for events from one or more evaluations.
-    public final class SpecificationTraceRecorder: @unchecked Sendable {
-        private let lock = NSLock()
-        private let timeline: SpecificationTraceTimeline?
-        private var nextID = 0
-        private var storedEvents: [SpecificationTraceEvent] = []
+    public final class SpecificationTraceRecorder: Sendable {
+        fileprivate let spans: TraceSpans<SpecificationTraceEvent>
+        fileprivate let invocation: TraceInvocation?
 
         /// Creates an empty recorder that may be shared across tasks.
         ///
         /// Events from this recorder do not receive timeline positions.
-        public convenience init() {
-            self.init(timeline: nil)
+        public init() {
+            spans = TraceSpans()
+            invocation = nil
         }
 
         /// Creates a recorder whose events share positions with the supplied timeline.
         public init(timeline: SpecificationTraceTimeline) {
-            self.timeline = timeline
+            spans = TraceSpans(timeline: timeline)
+            invocation = nil
         }
 
-        private init(timeline: SpecificationTraceTimeline?) {
-            self.timeline = timeline
+        /// Records rule spans on the invocation's timeline. Local events retain
+        /// their names and error types even if the shared view drops a write.
+        public init(invocation: TraceInvocation) {
+            spans = TraceSpans(timeline: invocation.timeline)
+            self.invocation = invocation
         }
 
         /// A snapshot of completed events in recorder-local ID order.
         public var events: [SpecificationTraceEvent] {
-            lock.lock()
-            defer { lock.unlock() }
-            return storedEvents.sorted { $0.id < $1.id }
-        }
-
-        fileprivate func reserve() -> (id: Int, startUptimeNanoseconds: UInt64, position: SpecificationTracePosition?) {
-            lock.lock()
-            defer { lock.unlock() }
-            nextID += 1
-            let position = timeline?.mark()
-            return (
-                id: nextID,
-                startUptimeNanoseconds: DispatchTime.now().uptimeNanoseconds,
-                position: position
-            )
-        }
-
-        fileprivate func mark() -> SpecificationTracePosition? {
-            timeline?.mark()
+            spans.events
         }
 
         fileprivate func append(_ event: SpecificationTraceEvent) {
-            lock.lock()
-            defer { lock.unlock() }
-            storedEvents.append(event)
+            spans.append(event, id: event.id)
         }
     }
 
@@ -138,6 +151,39 @@
         private struct Context: Sendable {
             let recorder: SpecificationTraceRecorder
             let parentID: Int?
+            var parent: TraceWrite<TraceSpan<SpecificationRuleStage>>?
+
+            /// Propagate a missing parent instead of presenting descendants as independent roots.
+            func withParent<Value: Sendable>(
+                _ write: (TraceInvocation, TraceSpan<SpecificationRuleStage>?) -> TraceWrite<Value>
+            ) -> TraceWrite<Value> {
+                guard let invocation = recorder.invocation else { return .lost(.disabled) }
+                switch parent {
+                case .none: return write(invocation, nil)
+                case let .recorded(span): return write(invocation, span)
+                case let .lost(reason): return .lost(reason)
+                }
+            }
+
+            func reserve(site: UInt64 = 0) -> Start {
+                let start = recorder.spans.reserve()
+                let span = withParent { invocation, parent in
+                    invocation.open(SpecificationRuleStage.self, parent: parent, site: site, at: start.position)
+                }
+                return Start(
+                    id: start.id,
+                    startUptimeNanoseconds: start.startUptimeNanoseconds,
+                    position: start.position,
+                    child: Context(recorder: recorder, parentID: start.id, parent: span)
+                )
+            }
+        }
+
+        private struct Start {
+            let id: Int
+            let startUptimeNanoseconds: UInt64
+            let position: SpecificationTracePosition?
+            let child: Context
         }
 
         private final class DefaultRecorderStorage: @unchecked Sendable {
@@ -239,17 +285,18 @@
             return try await withDecision(name) { try await specification.decide(candidate) }
         }
 
+        @discardableResult
         private static func finish(
             _ context: Context,
             _ name: String,
             _ outcome: SpecificationTraceOutcome,
-            _ start: (id: Int, startUptimeNanoseconds: UInt64, position: SpecificationTracePosition?)
-        ) {
-            let completionPosition = context.recorder.mark()
+            _ start: Start
+        ) -> TraceWrite<TraceReference<SpecificationRuleStage>> {
+            let completionPosition = context.recorder.spans.mark()
             let durationNanoseconds: UInt64 = if let startPosition = start.position, let completionPosition {
                 completionPosition.elapsedNanoseconds - startPosition.elapsedNanoseconds
             } else {
-                DispatchTime.now().uptimeNanoseconds - start.startUptimeNanoseconds
+                SpecificationTraceTimeline.uptimeNanoseconds - start.startUptimeNanoseconds
             }
             context.recorder.append(SpecificationTraceEvent(
                 id: start.id,
@@ -260,15 +307,21 @@
                 startPosition: start.position,
                 completionPosition: completionPosition
             ))
+            guard let invocation = context.recorder.invocation, let span = start.child.parent else {
+                return .lost(.disabled)
+            }
+            return span.flatMap {
+                invocation.finish($0, category: SpecificationRuleCategory(outcome).rawValue, at: completionPosition)
+            }
         }
 
         /// Records a synchronous Boolean operation in the active trace context.
         /// Without an explicit or default recorder, runs without recording.
         public static func withBoolean(_ name: String, _ operation: () -> Bool) -> Bool {
             guard let context = activeContext else { return operation() }
-            let start = context.recorder.reserve()
+            let start = context.reserve()
             let result = $context.withValue(
-                Context(recorder: context.recorder, parentID: start.id),
+                start.child,
                 operation: operation
             )
             finish(context, name, result ? .satisfied : .unsatisfied, start)
@@ -278,9 +331,9 @@
         /// Records an asynchronous Boolean operation in the active trace context.
         public static func withBoolean(_ name: String, _ operation: () async -> Bool) async -> Bool {
             guard let context = activeContext else { return await operation() }
-            let start = context.recorder.reserve()
+            let start = context.reserve()
             let result = await $context.withValue(
-                Context(recorder: context.recorder, parentID: start.id),
+                start.child,
                 operation: operation
             )
             finish(context, name, result ? .satisfied : .unsatisfied, start)
@@ -294,7 +347,7 @@
             _ operation: () async throws(Failure) -> Bool
         ) async throws(Failure) -> Bool {
             guard let context = activeContext else { return try await operation() }
-            let start = context.recorder.reserve()
+            let start = context.reserve()
             func capture() async -> Swift.Result<Bool, Failure> {
                 do {
                     let result = try await operation()
@@ -304,7 +357,7 @@
                 }
             }
             let outcome: Swift.Result<Bool, Failure> = await $context.withValue(
-                Context(recorder: context.recorder, parentID: start.id)
+                start.child
             ) {
                 await capture()
             }
@@ -326,9 +379,9 @@
         /// Records a synchronous optional decision as selected or unmatched.
         public static func withDecision<Result>(_ name: String, _ operation: () -> Result?) -> Result? {
             guard let context = activeContext else { return operation() }
-            let start = context.recorder.reserve()
+            let start = context.reserve()
             let result = $context.withValue(
-                Context(recorder: context.recorder, parentID: start.id),
+                start.child,
                 operation: operation
             )
             finish(context, name, result == nil ? .noMatch : .selected, start)
@@ -338,9 +391,9 @@
         /// Records an asynchronous optional decision as selected or unmatched.
         public static func withDecision<Result>(_ name: String, _ operation: () async -> Result?) async -> Result? {
             guard let context = activeContext else { return await operation() }
-            let start = context.recorder.reserve()
+            let start = context.reserve()
             let result = await $context.withValue(
-                Context(recorder: context.recorder, parentID: start.id),
+                start.child,
                 operation: operation
             )
             finish(context, name, result == nil ? .noMatch : .selected, start)
@@ -353,7 +406,7 @@
             _ operation: () async throws(Failure) -> Result?
         ) async throws(Failure) -> Result? {
             guard let context = activeContext else { return try await operation() }
-            let start = context.recorder.reserve()
+            let start = context.reserve()
             func capture() async -> Swift.Result<Result?, Failure> {
                 do {
                     let result = try await operation()
@@ -363,7 +416,7 @@
                 }
             }
             let outcome: Swift.Result<Result?, Failure> = await $context.withValue(
-                Context(recorder: context.recorder, parentID: start.id)
+                start.child
             ) {
                 await capture()
             }
@@ -386,7 +439,15 @@
         /// Without an explicit or default recorder, this method has no effect.
         public static func skip(_ name: String) {
             guard let context = activeContext else { return }
-            let start = context.recorder.reserve()
+            let start = context.recorder.spans.reserve()
+            _ = context.withParent { invocation, parent in
+                invocation.point(
+                    SpecificationSkippedRuleStage.self,
+                    parent: parent?.identity,
+                    category: SpecificationRuleCategory.skipped.rawValue,
+                    at: start.position
+                )
+            }
             context.recorder.append(SpecificationTraceEvent(
                 id: start.id,
                 parentID: context.parentID,
@@ -404,9 +465,25 @@
             _ candidate: S.T,
             recordingTo recorder: SpecificationTraceRecorder
         ) -> Bool {
-            $context.withValue(Context(recorder: recorder, parentID: nil)) {
-                evaluateChild(specification, candidate, name: String(reflecting: S.self))
+            evaluateWithReference(specification, candidate, recordingTo: recorder).result
+        }
+
+        /// Returns the exact root completion alongside the Boolean used by the caller.
+        /// Use an approved numeric site key. The default zero denotes an unspecified site.
+        public static func evaluateWithReference<S: Specification>(
+            _ specification: S,
+            _ candidate: S.T,
+            recordingTo recorder: SpecificationTraceRecorder,
+            site: UInt64 = 0
+        ) -> (result: Bool, reference: TraceWrite<TraceReference<SpecificationRuleStage>>) {
+            guard !recordingSuppressed, !isExcluded(specification) else {
+                return (withoutRecording { specification.isSatisfiedBy(candidate) }, .lost(.disabled))
             }
+            let root = Context(recorder: recorder, parentID: nil)
+            let start = root.reserve(site: site)
+            let result = $context.withValue(start.child) { specification.isSatisfiedBy(candidate) }
+            let reference = finish(root, String(reflecting: S.self), result ? .satisfied : .unsatisfied, start)
+            return (result, reference)
         }
 
         /// Evaluates an asynchronous specification in a new root trace scope.
@@ -416,8 +493,38 @@
             _ candidate: S.T,
             recordingTo recorder: SpecificationTraceRecorder
         ) async throws -> Bool {
-            try await $context.withValue(Context(recorder: recorder, parentID: nil)) {
-                try await evaluateChild(specification, candidate, name: String(reflecting: S.self))
+            try await evaluateAsyncWithReference(specification, candidate, recordingTo: recorder).result
+        }
+
+        /// Returns the executed root rule's completion alongside its result.
+        /// An error completes the span and propagates without supplying a rule result.
+        public static func evaluateAsyncWithReference<S: AsyncSpecification>(
+            _ specification: S,
+            _ candidate: S.T,
+            recordingTo recorder: SpecificationTraceRecorder,
+            site: UInt64 = 0
+        ) async throws -> (result: Bool, reference: TraceWrite<TraceReference<SpecificationRuleStage>>) {
+            guard !recordingSuppressed, !isExcluded(specification) else {
+                let result = try await withoutRecording { try await specification.isSatisfiedBy(candidate) }
+                return (result, .lost(.disabled))
+            }
+            let root = Context(recorder: recorder, parentID: nil)
+            let start = root.reserve(site: site)
+            let name = String(reflecting: S.self)
+            do {
+                let result = try await $context.withValue(start.child) {
+                    try await specification.isSatisfiedBy(candidate)
+                }
+                let reference = finish(root, name, result ? .satisfied : .unsatisfied, start)
+                return (result, reference)
+            } catch {
+                finish(
+                    root,
+                    name,
+                    error is CancellationError ? .cancelled : .failed(String(reflecting: type(of: error))),
+                    start
+                )
+                throw error
             }
         }
 
