@@ -50,6 +50,8 @@ let decisionCompleted = timeline.mark()
 
 Each Core event then includes `startPosition` and `completionPosition`. A position contains a unique sequence and monotonic elapsed nanoseconds from the timeline's creation. Sort all event positions by sequence; keep `id` and `parentID` local to their recorder. `SpecificationTraceRecorder()` and a `defaultRecorder` created without a timeline continue to record without positions. Callers can assign a recorder initialized with an explicit timeline to `defaultRecorder`. Do not reuse one timeline across unrelated operations.
 
+To retain the exact completion that supplied a Boolean result, use a recorder initialized with a shared invocation and call `evaluateWithReference` or `evaluateAsyncWithReference`. The result remains available if the shared session drops the reference. See [the shared invocation example](../Sources/SpecificationCore/Documentation.docc/Tracing.md#keep-the-completion-of-the-rule-you-used).
+
 ## Trace custom specifications
 
 ```swift

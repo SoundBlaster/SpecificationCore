@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Tracing clients can pass an invocation to `SpecificationTraceRecorder` and retain the completed rule reference with `evaluateWithReference` or `evaluateAsyncWithReference`.
+
+### Changed
+- The `Tracing` trait uses the timeline and recorder storage from SpecificationTrace. The existing timeline and position names remain available through SpecificationCore.
+
 ## [2.2.0] - 2026-12-29
 
 ### Added

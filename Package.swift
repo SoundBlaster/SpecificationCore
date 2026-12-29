@@ -4,6 +4,14 @@
 import CompilerPluginSupport
 import PackageDescription
 
+// Let clients that pin SwiftSyntax 604 share one macro dependency on Swift 6.4.
+// Older compilers keep the SwiftSyntax 601 range used by SpecificationCore 2.2.
+#if compiler(>=6.4)
+    let swiftSyntaxVersions = Version(601, 0, 0) ..< Version(605, 0, 0)
+#else
+    let swiftSyntaxVersions = Version(601, 0, 0) ..< Version(602, 0, 0)
+#endif
+
 let package = Package(
     name: "SpecificationCore",
     platforms: [
@@ -25,8 +33,11 @@ let package = Package(
         .trait(name: "Tracing", description: "Emit opt-in specification evaluation traces")
     ],
     dependencies: [
-        // Depend on the latest Swift Syntax package for macro support.
-        .package(url: "https://github.com/swiftlang/swift-syntax", from: "601.0.0"),
+        .package(
+            url: "https://github.com/SoundBlaster/SpecificationTrace.git",
+            exact: "0.1.0"
+        ),
+        .package(url: "https://github.com/swiftlang/swift-syntax", swiftSyntaxVersions),
         // Add swift-macro-testing for a simplified macro testing experience.
         .package(url: "https://github.com/pointfreeco/swift-macro-testing", from: "0.4.0"),
         // Add Swift-DocC Plugin for documentation generation
@@ -50,7 +61,14 @@ let package = Package(
         // It depends on the macro target to use the macros.
         .target(
             name: "SpecificationCore",
-            dependencies: ["SpecificationCoreMacros"]
+            dependencies: [
+                "SpecificationCoreMacros",
+                .product(
+                    name: "SpecificationTrace",
+                    package: "SpecificationTrace",
+                    condition: .when(traits: ["Tracing"])
+                )
+            ]
         ),
 
         // This is your test target.
@@ -59,6 +77,11 @@ let package = Package(
             name: "SpecificationCoreTests",
             dependencies: [
                 "SpecificationCore",
+                .product(
+                    name: "SpecificationTrace",
+                    package: "SpecificationTrace",
+                    condition: .when(traits: ["Tracing"])
+                ),
                 // This product provides a convenient API for testing macro expansion.
                 .product(name: "MacroTesting", package: "swift-macro-testing"),
                 // Access macro types for MacroTesting

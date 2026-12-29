@@ -130,6 +130,50 @@ Built-in AND, OR, NOT, first-match, type-erased, and collection evaluation paths
 
 Swift cannot intercept every arbitrary `Specification` conformance automatically. Annotate user-defined types with `@TracedSpecification` or wrap values with `.traced(_:)` to give them their own spans. With neither a default recorder nor an explicit scope, all evaluations behave normally and record no events. ``SpecificationTraceRecorder`` synchronizes its event storage; it does not export, log, or retain input values. Applications can translate the recorded events to their own diagnostics or observability system.
 
+## Keep the completion of the rule you used
+
+With `Tracing` enabled, the existing `SpecificationTraceTimeline` and
+`SpecificationTracePosition` names are aliases of the types in
+`SpecificationTrace`. To share references across packages, also add the
+`SpecificationTrace` product to the client target and import both modules.
+Create an invocation for each attempt. Carry the evaluation's reference to
+the code that reads its result, even when later checks return the same value.
+
+```swift
+import SpecificationCore
+import SpecificationTrace
+
+enum Resolution {}
+let session = TraceSession(capacity: 64)
+let invocation = session.invocation()
+let recorder = SpecificationTraceRecorder(invocation: invocation)
+let rule = AnySpecification<Int> { $0 > 0 }
+let evaluation = SpecificationTraceRuntime.evaluateWithReference(
+    rule, 0, recordingTo: recorder, site: 42
+)
+let allowed = evaluation.result
+let resolution = evaluation.reference.flatMap { completion in
+    invocation.point(Resolution.self, category: allowed ? 1 : 2, after: completion.identity)
+}
+let snapshot = session.close()
+```
+
+`evaluateAsyncWithReference` propagates errors and cancellation. A thrown
+evaluation records its terminal category if possible. A short-circuited
+branch records an instantaneous skipped point. Neither supplies a Boolean
+completion to the caller. Excluded evaluations and a recorder with no
+invocation return `.lost(.disabled)`. A full or closed session can also lose
+the reference. The result remains available in every case where the rule
+returns normally.
+
+Use approved numeric site keys and `SpecificationRuleCategory` codes in
+the shared view. Site zero means unspecified. Rule names and error type
+names stay in the recorder's local `events` array. It retains all completed
+events for its lifetime, including when the shared session is disabled,
+at capacity or closed. Use a
+fresh recorder for each attempt and release it when done. To disable both
+views, use `withoutRecording` around the evaluation.
+
 ## Topics
 
 ### Recording
@@ -140,6 +184,9 @@ Swift cannot intercept every arbitrary `Specification` conformance automatically
 - ``SpecificationTracePosition``
 - ``SpecificationTraceEvent``
 - ``SpecificationTraceOutcome``
+- ``SpecificationRuleStage``
+- ``SpecificationSkippedRuleStage``
+- ``SpecificationRuleCategory``
 
 ### Named Wrappers
 
