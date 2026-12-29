@@ -261,13 +261,16 @@ public extension Satisfies {
     }
 
     /// Projected value to access helper methods like evaluateAsync.
-    var projectedValue: Satisfies<Context> { self }
+    var projectedValue: Satisfies<Context> {
+        self
+    }
 }
 
 // MARK: - EvaluationContext Convenience
 
 public extension Satisfies where Context == EvaluationContext {
     /// Creates a Satisfies property wrapper using the shared default context provider
+    /// Pass an instance such as `@Satisfies(using: Gate())` for an `@AutoContext` specification.
     /// - Parameter specification: The specification to evaluate
     init<Spec: Specification>(using specification: Spec) where Spec.T == EvaluationContext {
         self.init(provider: DefaultContextProvider.shared, using: specification)
@@ -280,10 +283,6 @@ public extension Satisfies where Context == EvaluationContext {
     ) where Spec.T == EvaluationContext, Spec: ExpressibleByNilLiteral {
         self.init(provider: DefaultContextProvider.shared, using: specificationType)
     }
-
-    // Note: A provider-less initializer for @AutoContext types is intentionally
-    // not provided here due to current macro toolchain limitations around
-    // conformance synthesis. Use the provider-based initializers instead.
 
     /// Creates a Satisfies property wrapper with a predicate using the shared default context provider
     /// - Parameter predicate: A predicate function that takes EvaluationContext and returns Bool

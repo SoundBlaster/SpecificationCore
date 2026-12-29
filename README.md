@@ -169,20 +169,57 @@ print(discountDecision.decide(context)) // Optional(.basic)
 
 ### Macros
 
+Use `@specs` to combine synchronous rules in order. The first failed check ends the evaluation. Import `SpecificationCore` with the default traits and run this example in a Swift executable.
+
 ```swift
 import SpecificationCore
 
-@specs
-struct PaymentEligibility {
-    let hasValidPaymentMethod: PredicateSpec<User>
-    let hasActiveSubscription: PredicateSpec<User>
-    let isNotBlacklisted: PredicateSpec<User>
+@specs(
+    PredicateSpec<EvaluationContext> { $0.flag(for: "enabled") },
+    MaxCountSpec(counterKey: "views", limit: 3)
+)
+struct BannerEligibility: Specification {
+    typealias T = EvaluationContext
 }
 
-// Macro generates:
-// - allSpecs: Specification
-// - anySpec: Specification
+let rule = BannerEligibility()
+let available = EvaluationContext(counters: ["views": 2], flags: ["enabled": true])
+let exhausted = EvaluationContext(counters: ["views": 3], flags: ["enabled": true])
+print(rule.isSatisfiedBy(available)) // true
+print(rule.isSatisfiedBy(exhausted)) // false
+print(rule.isSatisfiedBy(EvaluationContext())) // false
 ```
+
+Add `@AutoContext` when the rule should read `DefaultContextProvider.shared`. Each access to `isSatisfied` fetches a fresh context. Run this example separately.
+
+```swift
+import SpecificationCore
+
+@AutoContext
+@specs(
+    PredicateSpec<EvaluationContext> { $0.flag(for: "enabled") },
+    MaxCountSpec(counterKey: "views", limit: 3)
+)
+struct BannerEligibility: Specification {
+    typealias T = EvaluationContext
+}
+
+func checkBanner() async throws {
+    let provider = DefaultContextProvider.shared
+    provider.setFlag("enabled", to: true)
+    provider.setCounter("views", to: 2)
+    let rule = BannerEligibility()
+    let beforeLimit = try await rule.isSatisfied
+    print(beforeLimit) // true
+    provider.setCounter("views", to: 3)
+    let atLimit = try await rule.isSatisfied
+    print(atLimit) // false
+}
+
+try await checkBanner()
+```
+
+Used alone, `@AutoContext` supplies the provider for a hand-written `isSatisfiedBy(_:)` method. See the [standalone example](Sources/SpecificationCore/Documentation.docc/AutoContextMacro.md) and [composition guide](Sources/SpecificationCore/Documentation.docc/SpecsMacro.md).
 
 ## Architecture
 

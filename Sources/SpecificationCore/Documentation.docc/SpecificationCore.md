@@ -130,7 +130,9 @@ var discountType: String
 ### Macros
 
 - <doc:SpecsMacro>
+- ``specs(_:_:)``
 - <doc:AutoContextMacro>
+- ``AutoContext()``
 
 ### Composition and Operators
 
