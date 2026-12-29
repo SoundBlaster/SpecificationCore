@@ -18,17 +18,15 @@ I/O, expensive work inside a predicate, or all dynamic rule collections.
 
 ## Configure a Dependency
 
-This feature is currently on the `codex/default-performance-inlining` branch,
-not a published version. The examples use that branch so they do not imply an
-older release contains the trait. After release, replace `branch:` with the version
-requirement for a release containing the feature. Package traits require SwiftPM 6.1 or later.
+The `AggressiveInlining` trait is available in SpecificationCore 2.2.0 and later.
+Package traits require SwiftPM 6.1 or later.
 
 Keep the performance default by omitting the traits argument:
 
 ```swift
 .package(
     url: "https://github.com/SoundBlaster/SpecificationCore.git",
-    branch: "codex/default-performance-inlining"
+    from: "2.2.0"
 )
 ```
 
@@ -37,7 +35,7 @@ Disable default traits to favor compilation turnaround:
 ```swift
 .package(
     url: "https://github.com/SoundBlaster/SpecificationCore.git",
-    branch: "codex/default-performance-inlining",
+    from: "2.2.0",
     traits: []
 )
 ```

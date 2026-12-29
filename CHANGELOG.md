@@ -7,7 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-29
+
+### Added
+- `StaticFirstMatch` evaluates a fixed set of one to ten typed decision rules in order and returns the first non-`nil` result (#17).
+- Clients can now use `@specs` and `@AutoContext` with `import SpecificationCore` to compose synchronous rules and evaluate them with the shared context provider (#25).
+
+### Changed
+- The `AggressiveInlining` SwiftPM trait is enabled by default for synchronous evaluation. Use `traits: []` to opt out. Enabling `Tracing` disables forced inlining (#20).
+- Updated the Codex plugin with guidance on recognizing decision rules and testing refactorings (#14, #15).
+
 ### Fixed
+- Corrected repository links in DocC (#24).
 - `PredicateSpec.and(_:)`, `or(_:)` and `not()` no longer cause `ambiguous use` compile errors when composed inside a `FirstMatchSpec` array literal. The protocol-extension `and`/`or`/`not` overloads are now `@_disfavoredOverload`, so `PredicateSpec` keeps returning `PredicateSpec` for unannotated calls.
 - `FirstMatchSpec.init(_:includeMetadata:)` no longer reports `ambiguous use` for `AnySpecification` pairs; the generic initializer is now `@_disfavoredOverload` (#22).
 
