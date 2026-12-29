@@ -15,7 +15,7 @@ can opt out of default traits in its dependency declaration:
 ```swift
 .package(
     url: "https://github.com/SoundBlaster/SpecificationCore.git",
-    from: "2.2.0",
+    from: "2.3.0",
     traits: []
 )
 ```

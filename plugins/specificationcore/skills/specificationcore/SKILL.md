@@ -56,6 +56,14 @@ Configure `SpecificationTraceRuntime.defaultRecorder` once for app-wide collecti
 
 Prefer stable semantic identifiers over reflected Swift type names when trace consumers depend on the names. Avoid wrapping a `PredicateSpec` in `.traced(...)` when its `description` already provides the desired name, since both layers can emit events.
 
+## Link a Boolean result to its consumer
+
+For SpecificationCore 2.3.0 and later with `Tracing`, use a shared invocation when another component needs the exact rule completion. Verify the client declares the `SpecificationTrace` product (Core 2.3.0 pins 0.1.0) and imports both modules. A timeline alone orders events but cannot identify which evaluation supplied a result.
+
+- Create a fresh invocation and `SpecificationTraceRecorder(invocation:)` per attempt. Call `SpecificationTraceRuntime.evaluateWithReference` or `try await SpecificationTraceRuntime.evaluateAsyncWithReference` once.
+- Use `.result` for the decision. Carry `.reference` to the consumer and use `.flatMap` to record a point with `after: completion.identity` when the result is used. Keep numeric site and category codes free of input data.
+- Preserve the result on `.lost` and propagate thrown errors and cancellation. A recorder without an invocation returns `.lost(.disabled)`. The recorder retains local events even when the shared session fills up or closes.
+
 ## Test the behavior
 
 Follow the test framework and naming style used by nearby tests. Cover the contract that matters:

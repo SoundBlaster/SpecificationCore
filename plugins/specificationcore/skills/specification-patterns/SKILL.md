@@ -69,6 +69,7 @@ The caller remains responsible for enforcing the outcome; evaluating the specifi
 3. Name the semantic rules and outcomes. Extract only the policy decision; leave mechanical branches and orchestration in their current owners.
 4. Compare observable behavior before and after, including warning/error details and side-effect timing where relevant.
 5. Test every outcome, overlapping rules and priority, fallback/no-match, and representative malformed or boundary inputs. If tracing is enabled, assert stable semantic rule names and skipped later branches.
+   When a consumer links to a shared rule completion, test two evaluations with equal results. Verify that the consumer references the evaluation it used and that losing the reference preserves the outcome and call count.
 6. Review the diff for unnecessary modules, duplicated rule logic, new dependencies, and decision logic that has leaked into adapters or orchestration.
 7. State the observed benefit: shared policy consumers, duplicate rules removed, boundaries restored, useful traces, or reduced caller complexity. Distinguish these results from expectations about future bugs or change cost.
 
