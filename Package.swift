@@ -27,7 +27,7 @@ let package = Package(
     dependencies: [
         .package(
             url: "https://github.com/SoundBlaster/SpecificationTrace.git",
-            revision: "f2bdbeeb4c16b84a9ec603efe63c3495cdf0570d"
+            exact: "0.1.0"
         ),
         // Depend on the latest Swift Syntax package for macro support.
         .package(url: "https://github.com/swiftlang/swift-syntax", from: "601.0.0"),
